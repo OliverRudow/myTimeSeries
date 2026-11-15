@@ -1,30 +1,33 @@
-"""myTimeSeries.py."""
+"""Main entry point for the myTimeSeries package.
 
-__title__: str = "myTimeSeries"
-__version__: str = "0.2.0"
-__author__: str = "Oliver Rudow"
-__email__: str = "oliver.rudow@googlemail.com"
-__copyright__: str = "Copyright 2026, Brain Center Höfen"
-
-# Press ⌃R to execute it or replace it with your code.
-# Press Double ⇧ to search everywhere for classes, files, tool windows, actions, and settings.
+The :class:`MyTimeSeries` class orchestrates all time-series components
+(sectors, industries, scores) and manages the shared SQLite database connection.
+"""
 
 import dataclasses
+import logging
+import os
 from typing import Optional
+
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
 from mytimeseries import myIndustriesTimeSeriesDefinitions, myIndustriesTimeSeries, myTableSQLUpdateManager
 from mytimeseries import mySectorsTimeSeries
 from mytimeseries import myScoresTimeSeries
 
-STR_TARGET_DIRECTORY_FOR_SAFETY_COPY: str = '/Users/oliverrudow/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/Data'
+_logger: logging.Logger = logging.getLogger(__name__)
+
+# Default safety-copy directory — override via environment variable.
+STR_TARGET_DIRECTORY_FOR_SAFETY_COPY: str = os.environ.get(
+    'SAFETY_COPY_DIR',
+    '/Users/oliverrudow/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/Data',
+)
 
 
 @dataclasses.dataclass(init=False)
 class MyTimeSeries(mySQLDataBase.MySQLDataBase):
-    """
+    """Orchestrates all time-series components and manages the shared SQLite database."""
 
-    """
     # Data Base Working Directory
     _str_working_directory: str = dataclasses.field(init=False, default_factory=str)
 
@@ -39,19 +42,23 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
 
     # Industries Time Series
     _my_industries_time_series: myIndustriesTimeSeries.MyIndustriesTimeSeries = (
-        dataclasses.field(repr=False, default_factory=type(myIndustriesTimeSeries.MyIndustriesTimeSeries)))
+        dataclasses.field(repr=False, default_factory=type(myIndustriesTimeSeries.MyIndustriesTimeSeries))
+    )
 
     # Sector Time Series
     _my_sectors_time_series: mySectorsTimeSeries.MySectorsTimeSeries = (
-        dataclasses.field(repr=False, default_factory=type(mySectorsTimeSeries.MySectorsTimeSeries)))
+        dataclasses.field(repr=False, default_factory=type(mySectorsTimeSeries.MySectorsTimeSeries))
+    )
 
     # Scores Time Series
     _my_scores_time_series: myScoresTimeSeries.MyScoresTimeSeries = (
-        dataclasses.field(repr=False, default_factory=type(myScoresTimeSeries.MyScoresTimeSeries)))
+        dataclasses.field(repr=False, default_factory=type(myScoresTimeSeries.MyScoresTimeSeries))
+    )
 
     # Update Manager
     _my_table_sql_update_manager: myTableSQLUpdateManager.MyTableSQLUpdateManager = (
-        dataclasses.field(repr=False, default_factory=type(myTableSQLUpdateManager.MyTableSQLUpdateManager)))
+        dataclasses.field(repr=False, default_factory=type(myTableSQLUpdateManager.MyTableSQLUpdateManager))
+    )
 
     _bool_update_permission: bool = dataclasses.field(init=False, default=False)
 
@@ -98,107 +105,85 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
 
         # SQL Data Base Connection Settings
         self.set_sql_connection_timeout(myIndustriesTimeSeriesDefinitions.DATA_BASE_TIMEOUT)
-
         self.set_sql_connection_uri(myIndustriesTimeSeriesDefinitions.DATA_BASE_CONNECTION_URI)
 
         # Open SQL DataBase
         self.open_sql_data_base()
 
-        self._my_industries_time_series = myIndustriesTimeSeries.MyIndustriesTimeSeries(self._str_working_directory,
-                                                                                        self._str_data_base_file_name)
+        self._my_industries_time_series = myIndustriesTimeSeries.MyIndustriesTimeSeries(
+            self._str_working_directory, self._str_data_base_file_name
+        )
+        self._my_sectors_time_series = mySectorsTimeSeries.MySectorsTimeSeries(
+            self._str_working_directory, self._str_data_base_file_name
+        )
+        self._my_scores_time_series = myScoresTimeSeries.MyScoresTimeSeries(
+            self._str_working_directory, self._str_data_base_file_name
+        )
 
-        self._my_sectors_time_series = mySectorsTimeSeries.MySectorsTimeSeries(self._str_working_directory,
-                                                                               self._str_data_base_file_name)
-
-        self._my_scores_time_series = myScoresTimeSeries.MyScoresTimeSeries(self._str_working_directory,
-                                                                            self._str_data_base_file_name)
-
-        self._my_table_sql_update_manager = myTableSQLUpdateManager.MyTableSQLUpdateManager(self._my_sql_connection,
-                                                                                self._my_sql_cursor)
+        self._my_table_sql_update_manager = myTableSQLUpdateManager.MyTableSQLUpdateManager(
+            self._my_sql_connection, self._my_sql_cursor
+        )
 
         self._bool_update_permission = self._my_table_sql_update_manager.check_update_time_series_permission()
 
     def update_sectors(self, list_sectors: list) -> None:
-
+        """Update sector data if the daily update permission is granted."""
         if self._bool_update_permission:
-
             self._my_sectors_time_series.set_list_sector_tuples(list_sectors)
-
             self._my_sectors_time_series.update_sectors()
 
     def update_sectors_change_percent(self, list_change_percent: list[tuple]) -> None:
-
+        """Update sector change-percentage data if the daily update permission is granted."""
         if self._bool_update_permission:
-
             self._my_sectors_time_series.set_list_sector_percent_changes_tuples(list_change_percent)
-
             self._my_sectors_time_series.update_change_percent()
 
     def update_scores(self) -> None:
-
+        """Update all score values if the daily update permission is granted."""
         if self._bool_update_permission:
-
             self._my_scores_time_series.update_all_score_values()
 
     def get_sector_table(self) -> list[tuple]:
-
+        """Return the sector table with a 'Total' row prepended."""
         _int_number_quotes: int = self._my_sectors_time_series.get_sum_quotes_all_sectors()
-
         _float_average_change_percent: float = self._my_sectors_time_series.get_average_change_percent_all_sectors()
-
         _tuple: tuple = ('Total', _int_number_quotes, _float_average_change_percent, '')
 
         _list_table: list = self._my_sectors_time_series.get_table_data()
-
         _list_table.insert(0, _tuple)
-
         return _list_table
 
     def get_industries_table(self) -> list[tuple]:
-
+        """Return the industries table with a 'Total' row prepended."""
         _int_number_quotes: int = self._my_industries_time_series.get_sum_quotes_all_industries()
-
         _float_average_change_percent: float = self._my_industries_time_series.get_average_change_percent_all_industries()
-
         _tuple: tuple = ('Total', _int_number_quotes, _float_average_change_percent, '')
 
-        _list_table: list =self._my_industries_time_series.get_table_data()
-
+        _list_table: list = self._my_industries_time_series.get_table_data()
         _list_table.insert(0, _tuple)
-
         return _list_table
 
     def update_industries(self, list_industries: list) -> None:
-
+        """Update industry data if the daily update permission is granted."""
         if self._bool_update_permission:
-
             self._my_industries_time_series.set_list_industries_tuples(list_industries)
-
             self._my_industries_time_series.update_industries()
 
-    def update_industries_change_percent(self, list_industries_change_percent: list[tuple]):
-
+    def update_industries_change_percent(self, list_industries_change_percent: list[tuple]) -> None:
+        """Update industry change-percentage data if the daily update permission is granted."""
         if self._bool_update_permission:
-
-            self._my_industries_time_series.set_list_industries_percent_changes_tuples(list_industries_change_percent)
-
+            self._my_industries_time_series.set_list_industries_percent_changes_tuples(
+                list_industries_change_percent
+            )
             self._my_industries_time_series.update_change_percent()
 
-    def update_date(self):
-
+    def update_date(self) -> None:
+        """Record today's date as the last update date."""
         self._my_table_sql_update_manager.set_update_date()
 
-    def close_time_series(self):
-
+    def close_time_series(self) -> None:
+        """Close all database connections and create a safety copy."""
         self._my_industries_time_series.close_sql_data_base()
-
         self._my_sectors_time_series.close_sql_data_base()
-
         self._my_scores_time_series.close_sql_data_base()
-
         self._my_file.make_copy_from_file()
-
-if __name__ == "__main__":
-    my_time_series = MyTimeSeries('/Users/oliverrudow/PycharmProjects/Data', 'time_series_data_base.db')
-    my_time_series.update_scores()
-    print(my_time_series.get_sector_table())

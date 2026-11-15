@@ -1,16 +1,18 @@
-# This is a sample Python script.
+"""Entry point for quick testing of the myTimeSeries package."""
 
-# Press ⌃R to execute it or replace it with your code.
-# Press Double ⇧ to search everywhere for classes, files, tool windows, actions, and settings.
-
-
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press ⌘F8 to toggle the breakpoint.
+from mytimeseries import MyTimeSeries
 
 
-# Press the green button in the gutter to run the script.
+def main() -> None:
+    """Demonstrate basic usage of the MyTimeSeries class."""
+    my_time_series = MyTimeSeries(
+        '/Users/oliverrudow/PycharmProjects/Data',
+        'time_series_data_base.db',
+    )
+    my_time_series.update_scores()
+    print(my_time_series.get_sector_table())
+    my_time_series.close_time_series()
+
+
 if __name__ == '__main__':
-    print_hi('PyCharm')
-
-# See PyCharm help at https://www.jetbrains.com/help/pycharm/
+    main()

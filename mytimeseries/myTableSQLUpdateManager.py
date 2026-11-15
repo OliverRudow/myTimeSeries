@@ -1,39 +1,32 @@
-"""myTableSQLUpdateManager.py."""
-
-__title__: str = "myTableSQLUpdateManager.py"
-__version__: str = "0.1.0"
-__author__: str = "Oliver Rudow"
-__copyright__: str = "Copyright 2026, Brain Center Höfen"
-
-# Press ⌃R to execute it or replace it with your code.
-# Press Double ⇧ to search everywhere for classes, files, tool windows, actions, and settings.
+"""SQL operations for the update-manager SQLite table that controls daily update permissions."""
 
 import dataclasses
+import logging
 import sqlite3
 from datetime import date, timedelta
-from mydatabase import mySQLDataBase, myTableSQL
+
+from mydatabase import myTableSQL
 from mytimeseries import myUpdateManagerDefinitions
+
+_logger: logging.Logger = logging.getLogger(__name__)
 
 
 @dataclasses.dataclass(init=False)
 class MyTableSQLUpdateManager(myTableSQL.MyTableSQL):
-    """
-        Class for providing variables and functions to manage the Web Shop List.
-        The Class is based on SQLite3.
-    """
+    """Manages the update-manager table that tracks the last update date."""
 
     _dict_table_settings: dict[str, tuple] = dataclasses.field(repr=False, default=dict[str, tuple])
 
-    # column indices
+    # Column indices
     _int_update_manager_date_column_index: int = dataclasses.field(repr=False, default=0)
 
-    # column names
+    # Column names
     _str_update_manager_date_column_name: str = dataclasses.field(repr=False, default='')
 
-    # value
+    # Value
     _str_update_manager_date_value: str = dataclasses.field(repr=False, default='')
 
-    # date from today
+    # Date from today
     _str_today_iso_format: str = dataclasses.field(repr=False, default='')
 
     def __init__(self, the_sql_connection: sqlite3.Connection,
@@ -84,99 +77,76 @@ class MyTableSQLUpdateManager(myTableSQL.MyTableSQL):
         self._int_update_manager_date_column_index = self.get_column_index_from_list(
             myUpdateManagerDefinitions.TUPLE_UPDATE_MANAGER_DATE)
 
-    def get_update_date(self) -> float:
+    def get_update_date(self) -> str:
+        """Return the stored update date as an ISO-formatted string."""
 
-        _str_date = self._str_update_manager_date_column_name
+        _str_text = (
+            f'SELECT {self._str_update_manager_date_column_name} '
+            f'FROM {self._str_sql_schema}.{self._str_table_name} '
+            f'WHERE ROWID = 1'
+        )
 
-        _str_text = (f'SELECT {self._str_update_manager_date_column_name} '
-                     f' FROM {self._str_sql_schema}.{self._str_table_name} '
-                     f' WHERE ROWID = 1')
-
-        _list_result = 0
+        _result: str = ''
 
         if self._my_sql_connection and self._my_sql_cursor:
-
             try:
-
                 self._my_sql_cursor.execute(_str_text)
-
-                _list_result = self._my_sql_cursor.fetchone()
-
-                self._my_sql_connection.commit()
-
+                _row = self._my_sql_cursor.fetchone()
+                if _row:
+                    _result = _row[0]
             except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.get_update_date.__name__, err, _str_text
+                )
+                raise
 
-                print(f'---- Operational Error in {__title__}, {self.get_update_date.__name__} ----, \n'
-                    f'---- the Text {_str_text} has caused an Error {err} ! ----')
+        return _result
 
-                exit(1)
+    def set_update_date(self) -> None:
+        """Update the stored date to today's ISO date."""
 
-            if _list_result.__len__() > 0:
-
-                _list_result =  _list_result[0]
-
-            else:
-
-                _list_result = 0
-
-        return _list_result
-
-    def set_update_date(self):
-
-        _str_text = (f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
-                     f' SET {self._str_update_manager_date_column_name} = ? '
-                     f' WHERE ROWID = ?')
+        _str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_update_manager_date_column_name} = ? '
+            f'WHERE ROWID = ?'
+        )
 
         _data = (self._str_today_iso_format, 1)
 
         if self._my_sql_connection and self._my_sql_cursor:
-
             try:
-
                 self._my_sql_cursor.execute(_str_text, _data)
-
                 self._my_sql_connection.commit()
-
             except sqlite3.OperationalError as err:
-
-                print(f'---- Operational Error in {__title__}, {self.set_update_date.__name__} ----, \n'
-                      f'---- the Text {_str_text} has caused an Error {err} ! ----')
-
-                exit(1)
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.set_update_date.__name__, err, _str_text
+                )
+                raise
 
     def check_update_time_series_permission(self) -> bool:
+        """Return True if today's date is after the stored update date."""
+        return self._str_today_iso_format > str(self.get_update_date())
 
-        if self._str_today_iso_format > str(self.get_update_date()):
-
-            return True
-
-        else:
-
-            return False
-
-    def set_update_date_initial(self):
+    def set_update_date_initial(self) -> None:
+        """Insert yesterday's date as the initial update date (so the first run is allowed)."""
 
         _data = (date.today() - timedelta(days=1)).isoformat()
 
-        _str_text = (f'INSERT '
-                     f'INTO {self._str_sql_schema}.{self._str_table_name} (ROWID, {self._str_update_manager_date_column_name}) '
-                     f'VALUES (1, "{_data}") ')
+        _str_text = (
+            f'INSERT '
+            f'INTO {self._str_sql_schema}.{self._str_table_name} (ROWID, {self._str_update_manager_date_column_name}) '
+            f'VALUES (1, ?)'
+        )
 
         if self._my_sql_connection and self._my_sql_cursor:
-
             try:
-
-                self._my_sql_cursor.execute(_str_text)
-
+                self._my_sql_cursor.execute(_str_text, (_data,))
                 self._my_sql_connection.commit()
-
             except sqlite3.OperationalError as err:
-
-                print(f'---- Operational Error in {__title__}, {self.set_update_date_initial.__name__} ----, \n'
-                      f'---- the Text {_str_text} has caused an Error {err} ! ----')
-
-                exit(1)
-
-
-if __name__ == "__main__":
-    mySQLDB = mySQLDataBase.MySQLDataBase()
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.set_update_date_initial.__name__, err, _str_text
+                )
+                raise

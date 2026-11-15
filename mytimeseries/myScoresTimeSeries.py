@@ -1,17 +1,10 @@
-"""myScoresTimeSeries.py."""
-
-__title__: str = "myScoresTimeSeries"
-__version__: str = "0.2.0"
-__author__: str = "Oliver Rudow"
-__email__: str = "oliver.rudow@googlemail.com"
-__copyright__: str = "Copyright 2026, Brain Center Höfen"
-
-# Press ⌃R to execute it or replace it with your code.
-# Press Double ⇧ to search everywhere for classes, files, tool windows, actions, and settings.
+"""High-level API for the scores time-series component."""
 
 import dataclasses
+import logging
 import os
 from typing import Optional
+
 from mytuple import myTuple
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
@@ -19,13 +12,62 @@ from mytimeseries import myScoresTimeSeriesDefinitions
 from mytimeseries import myTableSQLScoresTimeSeries
 from mysharesdefinition import myRankingWatchListDefinitions
 
-STR_RANKING_DATA_BASE_NAME: str = '/Users/oliverrudow/PycharmProjects/Data/shares_data_base.db'
+_logger: logging.Logger = logging.getLogger(__name__)
+
+# Default path to the ranking database — override via constructor or environment variable.
+STR_RANKING_DATA_BASE_NAME: str = os.environ.get(
+    'RANKING_DATA_BASE',
+    '/Users/oliverrudow/PycharmProjects/Data/shares_data_base.db',
+)
+
+
+def check_numeric_list(my_list: list) -> bool:
+    """Return True if *my_list* is non-empty and every element is int or float."""
+    return bool(my_list) and all(isinstance(x, (int, float)) for x in my_list)
+
+
+def get_score_value_one_five_twenty_delta_one(_list_scores: list) -> dict:
+    """Extract score values at indices 1, 5, 20 and the 1-step delta from a score array.
+
+    Returns a dict with keys ``1``, ``5``, ``20`` (score values) and ``'d1'``
+    (percentage change between the first two elements).
+    """
+    result: dict = {}
+
+    if _list_scores is None:
+        return {}
+
+    if not check_numeric_list(_list_scores):
+        return result
+
+    if len(_list_scores) >= 1:
+        result[1] = _list_scores[0]
+    else:
+        result[1] = None
+
+    if len(_list_scores) >= 5:
+        result[5] = _list_scores[4]
+    else:
+        result[5] = None
+
+    if len(_list_scores) >= 20:
+        result[20] = _list_scores[19]
+    else:
+        result[20] = None
+
+    if len(_list_scores) >= 2:
+        if _list_scores[0] != 0:
+            result['d1'] = round((_list_scores[0] - _list_scores[1]) / abs(_list_scores[0]) * 100, 2)
+        else:
+            result['d1'] = 0
+
+    return result
+
 
 @dataclasses.dataclass(init=False)
 class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
-    """
+    """Orchestrates score time-series data: file handling, SQL access, and score updates."""
 
-    """
     # Tuple Definition
     _index_tuple: myTuple.MyTuple = dataclasses.field(repr=False, default_factory=type(myTuple.MyTuple))
 
@@ -34,9 +76,10 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
     # SQL Table Static Watch List
     _my_table_sql_scores_time_series: myTableSQLScoresTimeSeries.MyTableSQLScoresTimeSeries = (
-        dataclasses.field(repr=False, default_factory=type(myTableSQLScoresTimeSeries.MyTableSQLScoresTimeSeries)))
+        dataclasses.field(repr=False, default_factory=type(myTableSQLScoresTimeSeries.MyTableSQLScoresTimeSeries))
+    )
 
-    # column indices
+    # Column indices
     _int_scores_time_series_quote_isin_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_analyst_score_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_derivate_score_column_index: int = dataclasses.field(repr=False, default=0)
@@ -44,7 +87,7 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
     _int_scores_time_series_performance_score_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_overall_score_column_index: int = dataclasses.field(repr=False, default=0)
 
-    # column names
+    # Column names
     _str_scores_time_series_quote_isin_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_analyst_score_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_derivate_score_column_name: str = dataclasses.field(repr=False, default='')
@@ -56,7 +99,7 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
     _int_num_columns: int = dataclasses.field(repr=False, default=0)
 
-    # ranking watch list
+    # Ranking watch list
     _str_ranking_data_base_file_name: str = dataclasses.field(repr=False, default='')
 
     _ranking_table_name: str = dataclasses.field(repr=False, default='')
@@ -195,48 +238,70 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
                                                                                self._ranking_table_name)
 
     def set_working_directory(self, str_working_directory: str) -> None:
+        """Set the working directory for the SQLite database file."""
 
-        try:
+        if not str_working_directory:
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: the working directory input is empty!"
+            )
 
-            if str_working_directory == '' or str_working_directory is None:
+        if not isinstance(str_working_directory, str):
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory input {str_working_directory} must be a string!"
+            )
 
-                raise ValueError(f'----- Value Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory input is empty! -----')
+        if not os.path.isdir(str_working_directory):
+            raise FileNotFoundError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory {str_working_directory} does not exist!"
+            )
 
-            elif not os.path.isdir(str_working_directory):
-
-                raise FileExistsError(f'----- Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory {str_working_directory} does not exist! -----')
-
-            elif not isinstance(str_working_directory, str):
-
-                raise ValueError(f'----- Value Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory input {str_working_directory} must be a string! -----')
-
-            else:
-
-                self._my_file.set_directory(str_working_directory)
-
-        except ValueError as e:
-
-            print(e)
-            exit(1)
-
-        except FileExistsError as e:
-
-            print(e)
-            exit(1)
+        self._my_file.set_directory(str_working_directory)
 
     def get_score_lists_per_isin(self, str_isin: str) -> list:
 
         return self._my_table_sql_scores_time_series.get_score_lists_per_isin(str_isin)
 
+    def get_score_value_one_five_twenty_delta_one_per_isin(self, str_isin: str) -> dict:
 
-if __name__ == "__main__":
-    my_scores_time_series = MyScoresTimeSeries('/Users/oliverrudow/PycharmProjects/Data', 'time_series_data_base.db')
-    # my_scores_time_series.update_all_score_values()
-    # my_sector_time_series.update_sectors()
-    # print(my_sector_time_series.get_average_change_percent_all_sectors())
-    # print(my_sector_time_series.get_sum_quotes_all_sectors())
-    print(my_scores_time_series.get_score_lists_per_isin('DE000A2NB601'))
-    my_scores_time_series.close_sql_data_base()
+        result: dict = {}
+
+        _list_scores: list = self.get_score_lists_per_isin(str_isin)
+
+        if _list_scores.__len__() == 0:
+
+            return {}
+
+        else:
+
+            if _list_scores.__len__() >= self._int_scores_time_series_overall_score_column_index - 1:
+
+                _analyst: list = _list_scores[self._int_scores_time_series_analyst_score_column_index - 1]
+
+                _derivate: list = _list_scores[self._int_scores_time_series_derivate_score_column_index - 1]
+
+                _fundamentals: list = _list_scores[self._int_scores_time_series_fundamentals_score_column_index - 1]
+
+                _performance: list = _list_scores[self._int_scores_time_series_performance_score_column_index - 1]
+
+                _overall: list = _list_scores[self._int_scores_time_series_overall_score_column_index - 1]
+
+                result[self._str_scores_time_series_analyst_score_column_name] = (
+                    get_score_value_one_five_twenty_delta_one(_analyst))
+
+                result[self._str_scores_time_series_derivate_score_column_name] = (
+                    get_score_value_one_five_twenty_delta_one(_derivate))
+
+                result[self._str_scores_time_series_fundamentals_score_column_name] = (
+                    get_score_value_one_five_twenty_delta_one(_fundamentals))
+
+                result[self._str_scores_time_series_performance_score_column_name] = (
+                    get_score_value_one_five_twenty_delta_one(_performance))
+
+                result[self._str_scores_time_series_overall_score_column_name] = (
+                    get_score_value_one_five_twenty_delta_one(_overall))
+
+            return result
+
+

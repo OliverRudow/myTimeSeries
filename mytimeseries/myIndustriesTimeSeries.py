@@ -1,29 +1,23 @@
-"""myIndustriesTimeSeries.py."""
-
-__title__: str = "myIndustriesTimeSeries"
-__version__: str = "0.1.0"
-__author__: str = "Oliver Rudow"
-__email__: str = "oliver.rudow@googlemail.com"
-__copyright__: str = "Copyright 2026, Brain Center Höfen"
-
-# Press ⌃R to execute it or replace it with your code.
-# Press Double ⇧ to search everywhere for classes, files, tool windows, actions, and settings.
+"""High-level API for the industries time-series component."""
 
 import dataclasses
+import logging
 import os
 from typing import Optional
+
 from mytuple import myTuple
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
 from mytimeseries import myIndustriesTimeSeriesDefinitions
 from mytimeseries import myTableSQLIndustriesTimeSeries
 
+_logger: logging.Logger = logging.getLogger(__name__)
+
 
 @dataclasses.dataclass(init=False)
 class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
-    """
+    """Orchestrates industry time-series data: file handling, SQL access, and updates."""
 
-    """
     # Tuple Definition
     _index_tuple: myTuple.MyTuple = dataclasses.field(repr=False, default_factory=type(myTuple.MyTuple))
 
@@ -32,18 +26,23 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
 
     # SQL Table Static Watch List
     _my_table_sql_industries_time_series: myTableSQLIndustriesTimeSeries.MyTableSQLIndustriesTimeSeries = (
-        dataclasses.field(repr=False, default_factory=type(myTableSQLIndustriesTimeSeries.MyTableSQLIndustriesTimeSeries)))
+        dataclasses.field(repr=False, default_factory=type(myTableSQLIndustriesTimeSeries.MyTableSQLIndustriesTimeSeries))
+    )
 
-    # tuple indices
+    # Column indices
     _int_industries_time_series_industries_name_column_index: int = dataclasses.field(repr=False, default=0)
     _int_industries_time_series_quote_numbers_column_index: int = dataclasses.field(repr=False, default=0)
     _int_industries_time_series_change_percent_column_index: int = dataclasses.field(repr=False, default=0)
-    _int_industries_time_series_twenty_day_change_percent_json_array_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_industries_time_series_twenty_day_change_percent_json_array_column_index: int = dataclasses.field(
+        repr=False, default=0
+    )
 
     _str_industries_time_series_industries_name_column_name: str = dataclasses.field(repr=False, default='')
     _str_industries_time_series_quote_numbers_column_name: str = dataclasses.field(repr=False, default='')
     _str_industries_time_series_change_percent_column_name: str = dataclasses.field(repr=False, default='')
-    _str_industries_time_series_twenty_day_change_percent_json_array_column_name: str = dataclasses.field(repr=False, default='')
+    _str_industries_time_series_twenty_day_change_percent_json_array_column_name: str = dataclasses.field(
+        repr=False, default=''
+    )
 
     _list_column_names: list = dataclasses.field(repr=False, default_factory=list)
 
@@ -203,60 +202,40 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
         return self._int_num_industries
 
     def set_working_directory(self, str_working_directory: str) -> None:
+        """Set the working directory for the SQLite database file."""
 
-        try:
+        if not str_working_directory:
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: the working directory input is empty!"
+            )
 
-            if str_working_directory == '' or str_working_directory is None:
+        if not isinstance(str_working_directory, str):
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory input {str_working_directory} must be a string!"
+            )
 
-                raise ValueError(f'----- Value Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory input is empty! -----')
+        if not os.path.isdir(str_working_directory):
+            raise FileNotFoundError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory {str_working_directory} does not exist!"
+            )
 
-            elif not os.path.isdir(str_working_directory):
-
-                raise FileExistsError(f'----- Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory {str_working_directory} does not exist! -----')
-
-            elif not isinstance(str_working_directory, str):
-
-                raise ValueError(f'----- Value Error in {__title__}, {self.set_working_directory.__name__}: '
-                                     f'the working directory input {str_working_directory} must be a string! -----')
-
-            else:
-
-                self._my_file.set_directory(str_working_directory)
-
-        except ValueError as e:
-
-            print(e)
-            exit(1)
-
-        except FileExistsError as e:
-
-            print(e)
-            exit(1)
+        self._my_file.set_directory(str_working_directory)
 
     def set_list_industries_tuples(self, list_industries_tuples: list[tuple[str, int]]) -> None:
+        """Set the list of industry tuples (name, quote_count), filtering out empty names."""
 
-        # remove tuples with empty str
+        # Remove tuples with empty str
         list_industries_tuples = [tup for tup in list_industries_tuples if tup[0] != ""]
 
-        try:
+        if not list_industries_tuples:
+            raise ValueError(
+                f"{self.set_list_industries_tuples.__name__}: the list providing the industries is empty!"
+            )
 
-            if list_industries_tuples.__len__() == 0:
-
-                raise ValueError(f'----- Value Error in {__title__}, {self.set_list_industries_tuples.__name__}: '
-                                 f'the list providing the sectors is empty! -----')
-
-            else:
-
-                self._list_industries_tuples = list_industries_tuples
-
-                self._extract_industries_names_from_list_of_tuples()
-
-        except ValueError as e:
-
-            print(e)
-            exit(1)
+        self._list_industries_tuples = list_industries_tuples
+        self._extract_industries_names_from_list_of_tuples()
 
     def set_list_industries_percent_changes_tuples(self, list_change_percent: list[tuple]) -> None:
 
@@ -272,10 +251,3 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
 
         self._my_table_sql_industries_time_series.update_change_percent(self._list_change_percent_tuples)
 
-if __name__ == "__main__":
-    my_industries_time_series = MyIndustriesTimeSeries('/Users/oliverrudow/PycharmProjects/Data', 'time_series_data_base.db')
-    # my_sector_time_series.update_sectors()
-    print(my_industries_time_series.get_table_data_plus_headline())
-    # print(my_sector_time_series.get_average_change_percent_all_sectors())
-    # print(my_sector_time_series.get_sum_quotes_all_sectors())
-    my_industries_time_series.close_sql_data_base()
