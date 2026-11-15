@@ -135,7 +135,7 @@ class MyTableSQLUpdateManager(myTableSQL.MyTableSQL):
         _data = (date.today() - timedelta(days=1)).isoformat()
 
         _str_text = (
-            f'INSERT '
+            f'INSERT OR REPLACE '
             f'INTO {self._str_sql_schema}.{self._str_table_name} (ROWID, {self._str_update_manager_date_column_name}) '
             f'VALUES (1, ?)'
         )
