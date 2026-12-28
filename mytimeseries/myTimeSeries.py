@@ -11,7 +11,8 @@ from typing import Optional
 
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
-from mytimeseries import myIndustriesTimeSeriesDefinitions, myIndustriesTimeSeries, myTableSQLUpdateManager
+from mysqlupdatemanager import myTableSQLUpdateManager
+from mytimeseries import myIndustriesTimeSeriesDefinitions, myIndustriesTimeSeries
 from mytimeseries import mySectorsTimeSeries
 from mytimeseries import myScoresTimeSeries
 
@@ -142,6 +143,12 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         """Update all score values if the daily update permission is granted."""
         if self._bool_update_permission:
             self._my_scores_time_series.update_all_score_values()
+            # eval score values
+            self.get_analyst_score_trends()
+            self.get_derivate_score_trends()
+            self.get_fundamental_score_trends()
+            self.get_performance_score_trends()
+            self.get_overall_score_trends()
 
     def get_sector_table(self) -> list[tuple]:
         """Return the sector table with a 'Total' row prepended."""
@@ -162,6 +169,39 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         _list_table: list = self._my_industries_time_series.get_table_data()
         _list_table.insert(0, _tuple)
         return _list_table
+
+    def get_analyst_score_trends(self) -> dict[str, dict]:
+        """Return the fitted analyst-score trend for each stored ISIN.
+
+        Each ISIN maps to a result containing ``classification`` (the selected
+        trend shape), ``slope`` (the overall linear change in score per
+        observation), ``r_squared`` (the selected fit's explained variation),
+        and ``change_point`` (an optional zero-based chronological split or
+        turning-point index). Histories shorter than the configured minimum
+        are marked as insufficient. See
+        :func:`mytimeseries.myTimeSeriesEvaluation.fit_analyst_score_series` for
+        the classification names and precise metric definitions.
+
+        Each ISIN's result is stored as JSON in the ``analyst_score_eval``
+        column of the ``scores_time_series`` table.
+        """
+        return self._my_scores_time_series.get_analyst_score_trends()
+
+    def get_derivate_score_trends(self) -> dict[str, dict]:
+        """Return fitted derivative-score trends and store them in ``derivate_score_eval``."""
+        return self._my_scores_time_series.get_derivate_score_trends()
+
+    def get_fundamental_score_trends(self) -> dict[str, dict]:
+        """Return fitted fundamental-score trends and store them in ``fundamentals_score_eval``."""
+        return self._my_scores_time_series.get_fundamental_score_trends()
+
+    def get_performance_score_trends(self) -> dict[str, dict]:
+        """Return fitted performance-score trends and store them in ``performance_score_eval``."""
+        return self._my_scores_time_series.get_performance_score_trends()
+
+    def get_overall_score_trends(self) -> dict[str, dict]:
+        """Return fitted overall-score trends and store them in ``overall_score_eval``."""
+        return self._my_scores_time_series.get_overall_score_trends()
 
     def update_industries(self, list_industries: list) -> None:
         """Update industry data if the daily update permission is granted."""
@@ -187,3 +227,11 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         self._my_sectors_time_series.close_sql_data_base()
         self._my_scores_time_series.close_sql_data_base()
         self._my_file.make_copy_from_file()
+
+if __name__ == "__main__":
+    myTimeSeries =  MyTimeSeries('/Users/oliverrudow/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/Data', 'time_series_data_base.db')
+    myTimeSeries.get_analyst_score_trends()
+    myTimeSeries.get_derivate_score_trends()
+    myTimeSeries.get_fundamental_score_trends()
+    myTimeSeries.get_performance_score_trends()
+    myTimeSeries.get_overall_score_trends()

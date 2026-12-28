@@ -1,6 +1,7 @@
 """SQL operations for the scores time-series SQLite table."""
 
 import dataclasses
+import json
 import logging
 import sqlite3
 from ast import literal_eval
@@ -23,18 +24,28 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
     # Column indices
     _int_scores_time_series_quote_isin_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_analyst_score_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_scores_time_series_analyst_score_eval_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_derivate_score_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_scores_time_series_derivate_score_eval_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_fundamentals_score_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_scores_time_series_fundamentals_score_eval_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_performance_score_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_scores_time_series_performance_score_eval_column_index: int = dataclasses.field(repr=False, default=0)
     _int_scores_time_series_overall_score_column_index: int = dataclasses.field(repr=False, default=0)
+    _int_scores_time_series_overall_score_eval_column_index: int = dataclasses.field(repr=False, default=0)
 
     # Column names
     _str_scores_time_series_quote_isin_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_analyst_score_column_name: str = dataclasses.field(repr=False, default='')
+    _str_scores_time_series_analyst_score_eval_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_derivate_score_column_name: str = dataclasses.field(repr=False, default='')
+    _str_scores_time_series_derivate_score_eval_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_fundamentals_score_column_name: str = dataclasses.field(repr=False, default='')
+    _str_scores_time_series_fundamentals_score_eval_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_performance_score_column_name: str = dataclasses.field(repr=False, default='')
+    _str_scores_time_series_performance_score_eval_column_name: str = dataclasses.field(repr=False, default='')
     _str_scores_time_series_overall_score_column_name: str = dataclasses.field(repr=False, default='')
+    _str_scores_time_series_overall_score_eval_column_name: str = dataclasses.field(repr=False, default='')
 
     # Source column names
     _str_ranking_watch_list_quote_isin_column_name: str = dataclasses.field(repr=False, default='')
@@ -68,14 +79,33 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
         self._dict_table_settings[my_special_tuple[self._index_tuple.OPTION_NAME]] = (
             my_special_tuple)[self._index_tuple.DATA_CONTENT]
 
+        # column analyst score eval
+        my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_ANALYST_SCORE_EVAL
+
+        self._dict_table_settings[my_special_tuple[self._index_tuple.OPTION_NAME]] = (
+            my_special_tuple)[self._index_tuple.DATA_CONTENT]
+
         # column derivate score
         my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE
 
         self._dict_table_settings[my_special_tuple[self._index_tuple.OPTION_NAME]] = (
             my_special_tuple)[self._index_tuple.DATA_CONTENT]
 
+        # column derivate score eval
+        my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE_EVAL
+
+        self._dict_table_settings[my_special_tuple[self._index_tuple.OPTION_NAME]] = (
+            my_special_tuple)[self._index_tuple.DATA_CONTENT]
+
         # column fundamentals score
         my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE
+
+        self._dict_table_settings.update(
+            {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
+                self._index_tuple.DATA_CONTENT]})
+
+        # column fundamentals score eval
+        my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE_EVAL
 
         self._dict_table_settings.update(
             {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
@@ -88,8 +118,22 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
             {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
                 self._index_tuple.DATA_CONTENT]})
 
+        # column performance score eval
+        my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE_EVAL
+
+        self._dict_table_settings.update(
+            {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
+                self._index_tuple.DATA_CONTENT]})
+
         # column overall score
         my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE
+
+        self._dict_table_settings.update(
+            {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
+                self._index_tuple.DATA_CONTENT]})
+
+        # column overall score eval
+        my_special_tuple = myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE_EVAL
 
         self._dict_table_settings.update(
             {my_special_tuple[self._index_tuple.OPTION_NAME]: my_special_tuple[
@@ -114,6 +158,33 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
 
             self.create_sql_data_base_table()
 
+        self._ensure_score_eval_columns()
+
+    def _ensure_score_eval_columns(self) -> None:
+        """Add evaluation columns when opening an older scores table."""
+        self._my_sql_cursor.execute(
+            f'PRAGMA {self._str_sql_schema}.table_info({self._str_table_name})'
+        )
+        set_existing_columns = {row[1] for row in self._my_sql_cursor.fetchall()}
+        list_score_eval_columns = [
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_ANALYST_SCORE_EVAL,
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE_EVAL,
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE_EVAL,
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE_EVAL,
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE_EVAL,
+        ]
+
+        for tuple_column in list_score_eval_columns:
+            str_column_name, str_column_type = tuple_column[self._index_tuple.DATA_CONTENT]
+            if str_column_name not in set_existing_columns:
+                self._my_sql_cursor.execute(
+                    f'ALTER TABLE {self._str_sql_schema}.{self._str_table_name} '
+                    f'ADD COLUMN {str_column_name} {str_column_type}'
+                )
+                set_existing_columns.add(str_column_name)
+
+        self._my_sql_connection.commit()
+
     def _init_table_columns(self) -> None:
 
         self._str_scores_time_series_quote_isin_column_name = self.get_column_name_from_dict(
@@ -128,11 +199,23 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
         self._int_scores_time_series_analyst_score_column_index = self.get_column_index_from_list(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_ANALYST_SCORE)
 
+        self._str_scores_time_series_analyst_score_eval_column_name = self.get_column_name_from_dict(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_ANALYST_SCORE_EVAL)
+
+        self._int_scores_time_series_analyst_score_eval_column_index = self.get_column_index_from_list(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_ANALYST_SCORE_EVAL)
+
         self._str_scores_time_series_derivate_score_column_name = self.get_column_name_from_dict(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE)
 
         self._int_scores_time_series_derivate_score_column_index = self.get_column_index_from_list(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE)
+
+        self._str_scores_time_series_derivate_score_eval_column_name = self.get_column_name_from_dict(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE_EVAL)
+
+        self._int_scores_time_series_derivate_score_eval_column_index = self.get_column_index_from_list(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_DERIVATE_SCORE_EVAL)
 
         self._str_scores_time_series_fundamentals_score_column_name = self.get_column_name_from_dict(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE)
@@ -140,17 +223,35 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
         self._int_scores_time_series_fundamentals_score_column_index = self.get_column_index_from_list(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE)
 
+        self._str_scores_time_series_fundamentals_score_eval_column_name = self.get_column_name_from_dict(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE_EVAL)
+
+        self._int_scores_time_series_fundamentals_score_eval_column_index = self.get_column_index_from_list(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_FUNDAMENTALS_SCORE_EVAL)
+
         self._str_scores_time_series_performance_score_column_name = self.get_column_name_from_dict(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE)
 
         self._int_scores_time_series_performance_score_column_index = self.get_column_index_from_list(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE)
 
+        self._str_scores_time_series_performance_score_eval_column_name = self.get_column_name_from_dict(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE_EVAL)
+
+        self._int_scores_time_series_performance_score_eval_column_index = self.get_column_index_from_list(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_PERFORMANCE_SCORE_EVAL)
+
         self._str_scores_time_series_overall_score_column_name = self.get_column_name_from_dict(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE)
 
         self._int_scores_time_series_overall_score_column_index = self.get_column_index_from_list(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE)
+
+        self._str_scores_time_series_overall_score_eval_column_name = self.get_column_name_from_dict(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE_EVAL)
+
+        self._int_scores_time_series_overall_score_eval_column_index = self.get_column_index_from_list(
+            myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE_EVAL)
 
     def _init_source_columns(self) -> None:
 
@@ -294,6 +395,121 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
             self._str_ranking_watch_list_overall_score_column_name,
         )
 
+    def update_analyst_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
+        """Store each analyst-score fit as JSON in its ISIN's evaluation column."""
+        str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_scores_time_series_analyst_score_eval_column_name} = ? '
+            f'WHERE {self._str_scores_time_series_quote_isin_column_name} = ?'
+        )
+
+        if self._my_sql_connection and self._my_sql_cursor and dict_evaluations:
+            try:
+                list_updates = [
+                    (json.dumps(dict_evaluation, ensure_ascii=False), str_isin)
+                    for str_isin, dict_evaluation in dict_evaluations.items()
+                ]
+                self._my_sql_cursor.executemany(str_text, list_updates)
+                self._my_sql_connection.commit()
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.update_analyst_score_evaluations.__name__, err, str_text
+                )
+                raise
+
+    def update_derivate_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
+        """Store each derivative-score fit as JSON in its ISIN's evaluation column."""
+        str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_scores_time_series_derivate_score_eval_column_name} = ? '
+            f'WHERE {self._str_scores_time_series_quote_isin_column_name} = ?'
+        )
+
+        if self._my_sql_connection and self._my_sql_cursor and dict_evaluations:
+            try:
+                list_updates = [
+                    (json.dumps(dict_evaluation, ensure_ascii=False), str_isin)
+                    for str_isin, dict_evaluation in dict_evaluations.items()
+                ]
+                self._my_sql_cursor.executemany(str_text, list_updates)
+                self._my_sql_connection.commit()
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.update_derivate_score_evaluations.__name__, err, str_text
+                )
+                raise
+
+    def update_fundamental_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
+        """Store each fundamental-score fit as JSON in its ISIN's evaluation column."""
+        str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_scores_time_series_fundamentals_score_eval_column_name} = ? '
+            f'WHERE {self._str_scores_time_series_quote_isin_column_name} = ?'
+        )
+
+        if self._my_sql_connection and self._my_sql_cursor and dict_evaluations:
+            try:
+                list_updates = [
+                    (json.dumps(dict_evaluation, ensure_ascii=False), str_isin)
+                    for str_isin, dict_evaluation in dict_evaluations.items()
+                ]
+                self._my_sql_cursor.executemany(str_text, list_updates)
+                self._my_sql_connection.commit()
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.update_fundamental_score_evaluations.__name__, err, str_text
+                )
+                raise
+
+    def update_performance_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
+        """Store each performance-score fit as JSON in its ISIN's evaluation column."""
+        str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_scores_time_series_performance_score_eval_column_name} = ? '
+            f'WHERE {self._str_scores_time_series_quote_isin_column_name} = ?'
+        )
+
+        if self._my_sql_connection and self._my_sql_cursor and dict_evaluations:
+            try:
+                list_updates = [
+                    (json.dumps(dict_evaluation, ensure_ascii=False), str_isin)
+                    for str_isin, dict_evaluation in dict_evaluations.items()
+                ]
+                self._my_sql_cursor.executemany(str_text, list_updates)
+                self._my_sql_connection.commit()
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.update_performance_score_evaluations.__name__, err, str_text
+                )
+                raise
+
+    def update_overall_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
+        """Store each overall-score fit as JSON in its ISIN's evaluation column."""
+        str_text = (
+            f'UPDATE {self._str_sql_schema}.{self._str_table_name} '
+            f'SET {self._str_scores_time_series_overall_score_eval_column_name} = ? '
+            f'WHERE {self._str_scores_time_series_quote_isin_column_name} = ?'
+        )
+
+        if self._my_sql_connection and self._my_sql_cursor and dict_evaluations:
+            try:
+                list_updates = [
+                    (json.dumps(dict_evaluation, ensure_ascii=False), str_isin)
+                    for str_isin, dict_evaluation in dict_evaluations.items()
+                ]
+                self._my_sql_cursor.executemany(str_text, list_updates)
+                self._my_sql_connection.commit()
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.update_overall_score_evaluations.__name__, err, str_text
+                )
+                raise
+
     def get_score_lists_per_isin(self, str_isin: str) -> list[list]:
         """Return all score arrays for a given ISIN, parsed from JSON strings."""
 
@@ -332,5 +548,61 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
                     self.get_score_lists_per_isin.__name__, err, str_text
                 )
                 raise
+        return result
+
+    def _get_score_series(self, str_score_column_name: str) -> dict[str, list]:
+        """Return parsed score arrays from one column keyed by ISIN.
+
+        The arrays preserve their stored order (newest observation first),
+        which the trend fitter reverses before interpreting chronological
+        direction. Text values are parsed as Python literals; malformed
+        values and values that do not contain a list or tuple become empty
+        histories so the analysis can report insufficient data for that ISIN.
+        """
+        str_text = (
+            f'SELECT {self._str_scores_time_series_quote_isin_column_name}, '
+            f'{str_score_column_name} '
+            f'FROM {self._str_sql_schema}.{self._str_table_name}'
+        )
+        result: dict[str, list] = {}
+
+        if self._my_sql_connection and self._my_sql_cursor:
+            try:
+                self._my_sql_cursor.execute(str_text)
+                for str_isin, list_scores in self._my_sql_cursor.fetchall():
+                    try:
+                        if isinstance(list_scores, str):
+                            list_scores = literal_eval(list_scores)
+                        if not isinstance(list_scores, (list, tuple)):
+                            list_scores = []
+                    except (SyntaxError, ValueError):
+                        list_scores = []
+                    result[str_isin] = list(list_scores)
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self._get_score_series.__name__, err, str_text
+                )
+                raise
 
         return result
+
+    def get_analyst_score_series(self) -> dict[str, list]:
+        """Return analyst-score histories keyed by ISIN."""
+        return self._get_score_series(self._str_scores_time_series_analyst_score_column_name)
+
+    def get_derivate_score_series(self) -> dict[str, list]:
+        """Return derivative-score histories keyed by ISIN."""
+        return self._get_score_series(self._str_scores_time_series_derivate_score_column_name)
+
+    def get_fundamental_score_series(self) -> dict[str, list]:
+        """Return fundamental-score histories keyed by ISIN."""
+        return self._get_score_series(self._str_scores_time_series_fundamentals_score_column_name)
+
+    def get_performance_score_series(self) -> dict[str, list]:
+        """Return performance-score histories keyed by ISIN."""
+        return self._get_score_series(self._str_scores_time_series_performance_score_column_name)
+
+    def get_overall_score_series(self) -> dict[str, list]:
+        """Return overall-score histories keyed by ISIN."""
+        return self._get_score_series(self._str_scores_time_series_overall_score_column_name)

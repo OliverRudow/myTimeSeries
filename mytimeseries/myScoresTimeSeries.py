@@ -1,6 +1,7 @@
 """High-level API for the scores time-series component."""
 
 import dataclasses
+import json
 import logging
 import os
 from typing import Optional
@@ -10,6 +11,7 @@ from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
 from mytimeseries import myScoresTimeSeriesDefinitions
 from mytimeseries import myTableSQLScoresTimeSeries
+from mytimeseries.myTimeSeriesEvaluation import fit_score_series
 from mysharesdefinition import myRankingWatchListDefinitions
 
 _logger: logging.Logger = logging.getLogger(__name__)
@@ -33,9 +35,6 @@ def get_score_value_one_five_twenty_delta_one(_list_scores: list) -> dict:
     (percentage change between the first two elements).
     """
     result: dict = {}
-
-    if _list_scores is None:
-        return {}
 
     if not check_numeric_list(_list_scores):
         return result
@@ -67,9 +66,6 @@ def get_score_value_one_five_twenty_delta_one(_list_scores: list) -> dict:
 @dataclasses.dataclass(init=False)
 class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
     """Orchestrates score time-series data: file handling, SQL access, and score updates."""
-
-    # Tuple Definition
-    _index_tuple: myTuple.MyTuple = dataclasses.field(repr=False, default_factory=type(myTuple.MyTuple))
 
     # FileBase
     _my_file: myFileBase.MyFileBase = dataclasses.field(repr=False, default_factory=type(myFileBase.MyFileBase))
@@ -262,6 +258,107 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
     def get_score_lists_per_isin(self, str_isin: str) -> list:
 
         return self._my_table_sql_scores_time_series.get_score_lists_per_isin(str_isin)
+
+    def _get_score_trends(
+        self,
+        dict_score_series: dict[str, list],
+        str_results_file_name: str | None = None,
+    ) -> dict[str, dict]:
+        """Fit each ISIN's score history and optionally export the results as JSON."""
+        result = {}
+        for str_isin, list_scores in dict_score_series.items():
+            if (
+                isinstance(list_scores, (list, tuple))
+                and len(list_scores) >= myScoresTimeSeriesDefinitions.INT_MIN_LENGTH_SCORE_DATA_SET
+            ):
+                result[str_isin] = fit_score_series(list_scores)
+
+            else:
+                result[str_isin] = {
+                    'classification': 'insufficient_data',
+                    'slope': None,
+                    'r_squared': None,
+                    'change_point': None,
+                }
+
+        if str_results_file_name is not None:
+            str_results_file = os.path.join(
+                os.path.dirname(self._my_file.get_entire_file_name),
+                str_results_file_name,
+            )
+
+            with open(str_results_file, 'w', encoding='utf-8') as file_results:
+                json.dump(result, file_results, indent=2, ensure_ascii=False)
+        return result
+
+    def get_analyst_score_trends(self) -> dict[str, dict]:
+        """Analyze each ISIN's ``analyst_score`` history and return its fit.
+
+        Histories shorter than ``INT_MIN_LENGTH_SCORE_DATA_SET`` are returned
+        with ``classification='insufficient_data'`` and ``None`` for the
+        numeric metrics. Eligible histories are delegated to
+        :func:`mytimeseries.myTimeSeriesEvaluation.fit_score_series`.
+        The result maps each ISIN to its
+        ``classification``, overall ``slope``, selected-model ``r_squared``,
+        and optional ``change_point``; the meanings and index conventions of
+        those fields are documented by that function.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``analyst_score_eval`` column.
+        """
+        dict_results = self._get_score_trends(
+            self._my_table_sql_scores_time_series.get_analyst_score_series(),
+        )
+        self._my_table_sql_scores_time_series.update_analyst_score_evaluations(dict_results)
+        return dict_results
+
+    def get_derivate_score_trends(self) -> dict[str, dict]:
+        """Analyze derivative-score histories and store each fit in SQLite.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``derivate_score_eval`` column.
+        """
+        dict_results = self._get_score_trends(
+            self._my_table_sql_scores_time_series.get_derivate_score_series(),
+        )
+        self._my_table_sql_scores_time_series.update_derivate_score_evaluations(dict_results)
+        return dict_results
+
+    def get_fundamental_score_trends(self) -> dict[str, dict]:
+        """Analyze fundamental-score histories and store each fit in SQLite.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``fundamentals_score_eval`` column.
+        """
+        dict_results = self._get_score_trends(
+            self._my_table_sql_scores_time_series.get_fundamental_score_series(),
+        )
+        self._my_table_sql_scores_time_series.update_fundamental_score_evaluations(dict_results)
+        return dict_results
+
+    def get_performance_score_trends(self) -> dict[str, dict]:
+        """Analyze performance-score histories and store each fit in SQLite.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``performance_score_eval`` column.
+        """
+        dict_results = self._get_score_trends(
+            self._my_table_sql_scores_time_series.get_performance_score_series(),
+        )
+        self._my_table_sql_scores_time_series.update_performance_score_evaluations(dict_results)
+        return dict_results
+
+    def get_overall_score_trends(self) -> dict[str, dict]:
+        """Analyze overall-score histories and store each fit in SQLite.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``overall_score_eval`` column.
+        """
+        dict_results = self._get_score_trends(
+            self._my_table_sql_scores_time_series.get_overall_score_series(),
+        )
+        self._my_table_sql_scores_time_series.update_overall_score_evaluations(dict_results)
+        return dict_results
 
     def get_score_value_one_five_twenty_delta_one_per_isin(self, str_isin: str) -> dict:
 
