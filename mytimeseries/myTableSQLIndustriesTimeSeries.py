@@ -34,6 +34,7 @@ class MyTableSQLIndustriesTimeSeries(myTableSQL.MyTableSQL):
         repr=False, default=''
     )
 
+    # Table schema and column metadata
     def __init__(self, the_sql_connection: sqlite3.Connection,
                  the_sql_cursor: sqlite3.Cursor) -> None:
         super().__init__(the_sql_connection, the_sql_cursor)
@@ -89,7 +90,7 @@ class MyTableSQLIndustriesTimeSeries(myTableSQL.MyTableSQL):
             self.create_sql_data_base_table()
 
     def _init_table_columns(self) -> None:
-
+        """Resolve industry table column names and positions from definitions."""
         self._str_industries_time_series_industries_name_column_name = self.get_column_name_from_dict(
             myIndustriesTimeSeriesDefinitions.TUPLE_INDUSTRIES_TIME_SERIES_INDUSTRIES)
 
@@ -114,6 +115,7 @@ class MyTableSQLIndustriesTimeSeries(myTableSQL.MyTableSQL):
         self._int_industries_time_series_twenty_day_change_percent_json_array_column_index = self.get_column_index_from_list(
             myIndustriesTimeSeriesDefinitions.TUPLE_INDUSTRIES_TIME_SERIES_TWENTY_DAY_CHANGE_PERCENT_JSON_ARRAY)
 
+    # Write operations
     def update_industries(self, list_industries: list[str]) -> None:
         """Insert or ignore new industries into the time-series table."""
 
@@ -195,6 +197,7 @@ class MyTableSQLIndustriesTimeSeries(myTableSQL.MyTableSQL):
                 )
                 raise
 
+    # Read operations
     def get_table_all_data_ordered(self) -> list[tuple]:
         """Return all rows ordered by change percent descending."""
 

@@ -23,10 +23,10 @@ STR_RANKING_DATA_BASE_NAME: str = os.environ.get(
 )
 
 
+# Score-value extraction helpers
 def check_numeric_list(my_list: list) -> bool:
     """Return True if *my_list* is non-empty and every element is int or float."""
     return bool(my_list) and all(isinstance(x, (int, float)) for x in my_list)
-
 
 def get_score_value_one_five_twenty_delta_one(_list_scores: list) -> dict:
     """Extract score values at indices 1, 5, 20 and the 1-step delta from a score array.
@@ -55,14 +55,15 @@ def get_score_value_one_five_twenty_delta_one(_list_scores: list) -> dict:
         result[20] = None
 
     if len(_list_scores) >= 2:
-        if _list_scores[0] != 0:
-            result['d1'] = round((_list_scores[0] - _list_scores[1]) / abs(_list_scores[0]) * 100, 2)
+        if _list_scores[1] != 0:
+            result['d1'] = round((_list_scores[0] - _list_scores[1]) / abs(_list_scores[1]) * 100, 2)
         else:
             result['d1'] = 0
 
     return result
 
 
+# Database-backed score histories
 @dataclasses.dataclass(init=False)
 class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
     """Orchestrates score time-series data: file handling, SQL access, and score updates."""
@@ -100,6 +101,7 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
     _ranking_table_name: str = dataclasses.field(repr=False, default='')
 
+    # Database initialization and schema mapping
     def __init__(self, str_working_directory: Optional[str] = None,
                  str_data_base_filename: Optional[str] = None) -> None:
         super().__init__()
@@ -161,9 +163,8 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
         self._ranking_table_name = myRankingWatchListDefinitions.STR_DATA_BASE_TABLE_NAME
 
-
     def _init_watch_list_column_indices(self) -> None:
-
+        """Resolve score table column positions from their definitions."""
         self._int_scores_time_series_quote_isin_column_index = self._list_column_names.index(
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_QUOTE_ISIN[
                 self._index_tuple.OPTION_NAME])
@@ -189,7 +190,7 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
                 self._index_tuple.OPTION_NAME])
 
     def _init_watch_list_column_names(self) -> None:
-
+        """Cache score table column names using their resolved positions."""
         self._str_scores_time_series_quote_isin_column_name = (
             self._list_column_names)[self._int_scores_time_series_quote_isin_column_index]
 
@@ -208,33 +209,9 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
         self._str_scores_time_series_overall_score_column_name = (
             self._list_column_names)[self._int_scores_time_series_overall_score_column_index]
 
-    def get_entire_data_base_file_name(self) -> str:
-
-        return self._my_file.get_entire_file_name
-
-    def get_table_column_names(self) -> list:
-
-        return self._list_column_names
-
-    def update_all_score_values(self) -> None:
-
-        self._my_table_sql_scores_time_series.update_analyst_score_values(self._str_ranking_data_base_file_name,
-                                                                           self._ranking_table_name)
-
-        self._my_table_sql_scores_time_series.update_derivate_score_values(self._str_ranking_data_base_file_name,
-                                                                           self._ranking_table_name)
-
-        self._my_table_sql_scores_time_series.update_fundamental_score_values(self._str_ranking_data_base_file_name,
-                                                                            self._ranking_table_name)
-
-        self._my_table_sql_scores_time_series.update_performance_score_values(self._str_ranking_data_base_file_name,
-                                                                               self._ranking_table_name)
-
-        self._my_table_sql_scores_time_series.update_overall_score_values(self._str_ranking_data_base_file_name,
-                                                                               self._ranking_table_name)
-
+    # Database configuration
     def set_working_directory(self, str_working_directory: str) -> None:
-        """Set the working directory for the SQLite database file."""
+        """Set the existing working directory used for the SQLite database."""
 
         if not str_working_directory:
             raise ValueError(
@@ -255,16 +232,45 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
         self._my_file.set_directory(str_working_directory)
 
-    def get_score_lists_per_isin(self, str_isin: str) -> list:
+    # Table metadata
+    def get_entire_data_base_file_name(self) -> str:
+        """Return the full path of the score database file."""
+        return self._my_file.get_entire_file_name
 
+    def get_table_column_names(self) -> list:
+        """Return the score table's column names in table order."""
+        return self._list_column_names
+
+    # Refresh stored scores from the ranking database
+    def update_all_score_values(self) -> None:
+        """Refresh each score history from the configured ranking database."""
+        self._my_table_sql_scores_time_series.update_analyst_score_values(self._str_ranking_data_base_file_name,
+                                                                           self._ranking_table_name)
+
+        self._my_table_sql_scores_time_series.update_derivate_score_values(self._str_ranking_data_base_file_name,
+                                                                           self._ranking_table_name)
+
+        self._my_table_sql_scores_time_series.update_fundamental_score_values(self._str_ranking_data_base_file_name,
+                                                                            self._ranking_table_name)
+
+        self._my_table_sql_scores_time_series.update_performance_score_values(self._str_ranking_data_base_file_name,
+                                                                               self._ranking_table_name)
+
+        self._my_table_sql_scores_time_series.update_overall_score_values(self._str_ranking_data_base_file_name,
+                                                                               self._ranking_table_name)
+
+    # Score history access and trend analysis
+    def get_score_lists_per_isin(self, str_isin: str) -> dict[str, list]:
+        """Return one ISIN's score histories keyed by score column, newest first."""
         return self._my_table_sql_scores_time_series.get_score_lists_per_isin(str_isin)
 
-    def _get_score_trends(
-        self,
-        dict_score_series: dict[str, list],
-        str_results_file_name: str | None = None,
-    ) -> dict[str, dict]:
-        """Fit each ISIN's score history and optionally export the results as JSON."""
+    def _get_score_trends(self, dict_score_series: dict[str, list], str_results_file_name: str | None = None,
+        ) -> dict[str, dict]:
+        """Fit each ISIN's history, marking series below the configured length insufficient.
+
+        If *str_results_file_name* is provided, also write the result mapping
+        as formatted JSON beside the database file.
+        """
         result = {}
         for str_isin, list_scores in dict_score_series.items():
             if (
@@ -360,45 +366,45 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
         self._my_table_sql_scores_time_series.update_overall_score_evaluations(dict_results)
         return dict_results
 
+    # Condensed score summaries
     def get_score_value_one_five_twenty_delta_one_per_isin(self, str_isin: str) -> dict:
+        """Return selected score values and one-step deltas for a single ISIN."""
 
         result: dict = {}
 
-        _list_scores: list = self.get_score_lists_per_isin(str_isin)
+        _dict_scores: dict = self.get_score_lists_per_isin(str_isin)
 
-        if _list_scores.__len__() == 0:
+        if _dict_scores.__len__() == 0:
 
             return {}
 
         else:
 
-            if _list_scores.__len__() >= self._int_scores_time_series_overall_score_column_index - 1:
+            _analyst: list = _dict_scores[self._str_scores_time_series_analyst_score_column_name]
 
-                _analyst: list = _list_scores[self._int_scores_time_series_analyst_score_column_index - 1]
+            _derivate: list = _dict_scores[self._str_scores_time_series_derivate_score_column_name]
 
-                _derivate: list = _list_scores[self._int_scores_time_series_derivate_score_column_index - 1]
+            _fundamentals: list = _dict_scores[self._str_scores_time_series_fundamentals_score_column_name]
 
-                _fundamentals: list = _list_scores[self._int_scores_time_series_fundamentals_score_column_index - 1]
+            _performance: list = _dict_scores[self._str_scores_time_series_performance_score_column_name]
 
-                _performance: list = _list_scores[self._int_scores_time_series_performance_score_column_index - 1]
+            _overall: list = _dict_scores[self._str_scores_time_series_overall_score_column_name]
 
-                _overall: list = _list_scores[self._int_scores_time_series_overall_score_column_index - 1]
+            result[self._str_scores_time_series_analyst_score_column_name] = (
+                get_score_value_one_five_twenty_delta_one(_analyst))
 
-                result[self._str_scores_time_series_analyst_score_column_name] = (
-                    get_score_value_one_five_twenty_delta_one(_analyst))
+            result[self._str_scores_time_series_derivate_score_column_name] = (
+                get_score_value_one_five_twenty_delta_one(_derivate))
 
-                result[self._str_scores_time_series_derivate_score_column_name] = (
-                    get_score_value_one_five_twenty_delta_one(_derivate))
+            result[self._str_scores_time_series_fundamentals_score_column_name] = (
+                get_score_value_one_five_twenty_delta_one(_fundamentals))
 
-                result[self._str_scores_time_series_fundamentals_score_column_name] = (
-                    get_score_value_one_five_twenty_delta_one(_fundamentals))
+            result[self._str_scores_time_series_performance_score_column_name] = (
+                get_score_value_one_five_twenty_delta_one(_performance))
 
-                result[self._str_scores_time_series_performance_score_column_name] = (
-                    get_score_value_one_five_twenty_delta_one(_performance))
+            result[self._str_scores_time_series_overall_score_column_name] = (
+                get_score_value_one_five_twenty_delta_one(_overall))
 
-                result[self._str_scores_time_series_overall_score_column_name] = (
-                    get_score_value_one_five_twenty_delta_one(_overall))
-
-            return result
+        return result
 
 

@@ -58,6 +58,7 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
 
     _int_num_sectors: int = dataclasses.field(repr=False, default=0)
 
+    # Database initialization and schema mapping
     def __init__(self, str_working_directory: Optional[str] = None,
                  str_data_base_filename: Optional[str] = None) -> None:
         super().__init__()
@@ -120,7 +121,7 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
         self._extract_sector_names_from_list_of_tuples()
 
     def _init_watch_list_column_indices(self) -> None:
-
+        """Resolve sector table column positions from their definitions."""
         self._int_sectors_time_series_sector_name_column_index = self._list_column_names.index(
             mySectorsTimeSeriesDefinitions.TUPLE_SECTORS_TIME_SERIES_SECTORS[
                 self._index_tuple.OPTION_NAME])
@@ -138,7 +139,7 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
                 self._index_tuple.OPTION_NAME])
 
     def _init_watch_list_column_names(self) -> None:
-
+        """Cache sector table column names using their resolved positions."""
         self._str_sectors_time_series_sector_name_column_name = (
             self._list_column_names)[self._int_sectors_time_series_sector_name_column_index]
 
@@ -152,22 +153,47 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
             self._list_column_names)[self._int_sectors_time_series_twenty_day_change_percent_json_array_column_index]
 
     def _extract_sector_names_from_list_of_tuples(self) -> None:
-
+        """Build the sector-name list used when inserting new table rows."""
         self._list_sectors = [text for text, number in self._list_sectors_tuples if text != ""]
 
-    def get_entire_data_base_file_name(self) -> str:
+    # Database configuration
+    def set_working_directory(self, str_working_directory: str) -> None:
+        """Set the existing working directory used for the SQLite database."""
 
+        if not str_working_directory:
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: the working directory input is empty!"
+            )
+
+        if not isinstance(str_working_directory, str):
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory input {str_working_directory} must be a string!"
+            )
+
+        if not os.path.isdir(str_working_directory):
+            raise FileNotFoundError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory {str_working_directory} does not exist!"
+            )
+
+        self._my_file.set_directory(str_working_directory)
+
+    # Table access
+    def get_entire_data_base_file_name(self) -> str:
+        """Return the full path of the sector database file."""
         return self._my_file.get_entire_file_name
 
     def get_table_column_names(self) -> list:
-
+        """Return the sector table's column names in table order."""
         return self._list_column_names
 
     def get_table_data(self) -> list:
-
+        """Return sector rows ordered by their current change percentage."""
         return self._my_table_sql_sectors_time_series.get_table_all_data_ordered()
 
     def get_table_data_plus_headline(self) -> list:
+        """Return the table header, a totals row, and all sector rows."""
 
         headline = []
 
@@ -189,40 +215,20 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
 
         return data
 
+    # Aggregate values
     def get_average_change_percent_all_sectors(self) -> float:
-
+        """Return the mean change percent across sectors with a non-zero value."""
         self._float_average_change_percent_all_sectors = self._my_table_sql_sectors_time_series.get_global_average_change_percent()
 
         return self._float_average_change_percent_all_sectors
 
     def get_sum_quotes_all_sectors(self) -> int:
-
+        """Return the total quote count across all stored sectors."""
         self._int_num_sectors = self._my_table_sql_sectors_time_series.get_global_sum_all_sectors()
 
         return self._int_num_sectors
 
-    def set_working_directory(self, str_working_directory: str) -> None:
-        """Set the working directory for the SQLite database file."""
-
-        if not str_working_directory:
-            raise ValueError(
-                f"{self.set_working_directory.__name__}: the working directory input is empty!"
-            )
-
-        if not isinstance(str_working_directory, str):
-            raise ValueError(
-                f"{self.set_working_directory.__name__}: "
-                f"the working directory input {str_working_directory} must be a string!"
-            )
-
-        if not os.path.isdir(str_working_directory):
-            raise FileNotFoundError(
-                f"{self.set_working_directory.__name__}: "
-                f"the working directory {str_working_directory} does not exist!"
-            )
-
-        self._my_file.set_directory(str_working_directory)
-
+    # Update inputs
     def set_list_sector_tuples(self, list_sector_tuples: list[tuple[str, int]]) -> None:
         """Set the list of sector tuples (name, quote_count), filtering out empty names."""
 
@@ -238,16 +244,17 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
         self._extract_sector_names_from_list_of_tuples()
 
     def set_list_sector_percent_changes_tuples(self, list_change_percent: list[tuple]) -> None:
-
+        """Set sector change-percent updates for the next database write."""
         self._list_change_percent_tuples = list_change_percent
 
+    # Persist updates
     def update_sectors(self) -> None:
-
+        """Insert sectors and update their current quote counts."""
         self._my_table_sql_sectors_time_series.update_sectors(self._list_sectors)
 
         self._my_table_sql_sectors_time_series.update_number_quotations(self._list_sectors_tuples)
 
     def update_change_percent(self)  -> None:
-
+        """Persist current sector change percentages and their history."""
         self._my_table_sql_sectors_time_series.update_change_percent(self._list_change_percent_tuples)
 

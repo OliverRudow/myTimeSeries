@@ -34,6 +34,7 @@ class MyTableSQLSectorsTimeSeries(myTableSQL.MyTableSQL):
         repr=False, default=''
     )
 
+    # Table schema and column metadata
     def __init__(self, the_sql_connection: sqlite3.Connection,
                  the_sql_cursor: sqlite3.Cursor) -> None:
         super().__init__(the_sql_connection, the_sql_cursor)
@@ -89,7 +90,7 @@ class MyTableSQLSectorsTimeSeries(myTableSQL.MyTableSQL):
             self.create_sql_data_base_table()
 
     def _init_table_columns(self) -> None:
-
+        """Resolve sector table column names and positions from definitions."""
         self._str_sectors_time_series_sector_name_column_name = self.get_column_name_from_dict(
             mySectorsTimeSeriesDefinitions.TUPLE_SECTORS_TIME_SERIES_SECTORS)
 
@@ -114,6 +115,7 @@ class MyTableSQLSectorsTimeSeries(myTableSQL.MyTableSQL):
         self._int_sectors_time_series_twenty_day_change_percent_json_array_column_index = self.get_column_index_from_list(
             mySectorsTimeSeriesDefinitions.TUPLE_SECTORS_TIME_SERIES_TWENTY_DAY_CHANGE_PERCENT_JSON_ARRAY)
 
+    # Write operations
     def update_sectors(self, list_sectors: list[str]) -> None:
         """Insert or ignore new sectors into the time-series table."""
 
@@ -199,6 +201,7 @@ class MyTableSQLSectorsTimeSeries(myTableSQL.MyTableSQL):
                 )
                 raise
 
+    # Read operations
     def get_table_all_data_ordered(self) -> list[tuple]:
         """Return all rows ordered by change percent descending."""
 

@@ -18,6 +18,10 @@ from mytimeseries import myScoresTimeSeries
 
 _logger: logging.Logger = logging.getLogger(__name__)
 
+# Default working directory — override via environment variable.
+STR_WORKING_DIRECTORY: str = os.environ.get(
+    'MYWATCHLIST_DATA_DIR', os.path.join(os.path.expanduser('~'), 'PycharmProjects', 'Data'))
+
 # Default safety-copy directory — override via environment variable.
 STR_TARGET_DIRECTORY_FOR_SAFETY_COPY: str = os.environ.get(
     'SAFETY_COPY_DIR',
@@ -127,6 +131,7 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
 
         self._bool_update_permission = self._my_table_sql_update_manager.check_update_time_series_permission()
 
+    # Sector methods
     def update_sectors(self, list_sectors: list) -> None:
         """Update sector data if the daily update permission is granted."""
         if self._bool_update_permission:
@@ -139,17 +144,6 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
             self._my_sectors_time_series.set_list_sector_percent_changes_tuples(list_change_percent)
             self._my_sectors_time_series.update_change_percent()
 
-    def update_scores(self) -> None:
-        """Update all score values if the daily update permission is granted."""
-        if self._bool_update_permission:
-            self._my_scores_time_series.update_all_score_values()
-            # eval score values
-            self.get_analyst_score_trends()
-            self.get_derivate_score_trends()
-            self.get_fundamental_score_trends()
-            self.get_performance_score_trends()
-            self.get_overall_score_trends()
-
     def get_sector_table(self) -> list[tuple]:
         """Return the sector table with a 'Total' row prepended."""
         _int_number_quotes: int = self._my_sectors_time_series.get_sum_quotes_all_sectors()
@@ -160,6 +154,21 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         _list_table.insert(0, _tuple)
         return _list_table
 
+    # Industry methods
+    def update_industries(self, list_industries: list) -> None:
+        """Update industry data if the daily update permission is granted."""
+        if self._bool_update_permission:
+            self._my_industries_time_series.set_list_industries_tuples(list_industries)
+            self._my_industries_time_series.update_industries()
+
+    def update_industries_change_percent(self, list_industries_change_percent: list[tuple]) -> None:
+        """Update industry change-percentage data if the daily update permission is granted."""
+        if self._bool_update_permission:
+            self._my_industries_time_series.set_list_industries_percent_changes_tuples(
+                list_industries_change_percent
+            )
+            self._my_industries_time_series.update_change_percent()
+
     def get_industries_table(self) -> list[tuple]:
         """Return the industries table with a 'Total' row prepended."""
         _int_number_quotes: int = self._my_industries_time_series.get_sum_quotes_all_industries()
@@ -169,6 +178,18 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         _list_table: list = self._my_industries_time_series.get_table_data()
         _list_table.insert(0, _tuple)
         return _list_table
+
+    # Score methods
+    def update_scores(self) -> None:
+        """Refresh all scores and trend evaluations when daily updates are permitted."""
+        if self._bool_update_permission:
+            self._my_scores_time_series.update_all_score_values()
+            # Persist the trend fit for every score category after refreshing histories.
+            self.get_analyst_score_trends()
+            self.get_derivate_score_trends()
+            self.get_fundamental_score_trends()
+            self.get_performance_score_trends()
+            self.get_overall_score_trends()
 
     def get_analyst_score_trends(self) -> dict[str, dict]:
         """Return the fitted analyst-score trend for each stored ISIN.
@@ -203,20 +224,15 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         """Return fitted overall-score trends and store them in ``overall_score_eval``."""
         return self._my_scores_time_series.get_overall_score_trends()
 
-    def update_industries(self, list_industries: list) -> None:
-        """Update industry data if the daily update permission is granted."""
-        if self._bool_update_permission:
-            self._my_industries_time_series.set_list_industries_tuples(list_industries)
-            self._my_industries_time_series.update_industries()
+    def get_score_lists_per_isin(self, str_isin: str) -> dict[str, list]:
+        """Return one ISIN's score histories keyed by score column, newest first."""
+        return self._my_scores_time_series.get_score_lists_per_isin(str_isin)
 
-    def update_industries_change_percent(self, list_industries_change_percent: list[tuple]) -> None:
-        """Update industry change-percentage data if the daily update permission is granted."""
-        if self._bool_update_permission:
-            self._my_industries_time_series.set_list_industries_percent_changes_tuples(
-                list_industries_change_percent
-            )
-            self._my_industries_time_series.update_change_percent()
+    def get_score_value_one_five_twenty_delta_one_per_isin(self, str_isin: str) -> dict[str, dict]:
+        """Return all stored score histories for one ISIN, newest observation first."""
+        return self._my_scores_time_series.get_score_value_one_five_twenty_delta_one_per_isin(str_isin)
 
+    # Shared maintenance methods
     def update_date(self) -> None:
         """Record today's date as the last update date."""
         self._my_table_sql_update_manager.set_update_date()
@@ -229,9 +245,11 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         self._my_file.make_copy_from_file()
 
 if __name__ == "__main__":
-    myTimeSeries =  MyTimeSeries('/Users/oliverrudow/Library/Mobile Documents/com~apple~CloudDocs/PycharmProjects/Data', 'time_series_data_base.db')
-    myTimeSeries.get_analyst_score_trends()
-    myTimeSeries.get_derivate_score_trends()
-    myTimeSeries.get_fundamental_score_trends()
-    myTimeSeries.get_performance_score_trends()
-    myTimeSeries.get_overall_score_trends()
+    myTimeSeries =  MyTimeSeries(STR_WORKING_DIRECTORY, 'time_series_data_base.db')
+    # myTimeSeries.get_analyst_score_trends()
+    # myTimeSeries.get_derivate_score_trends()
+    # myTimeSeries.get_fundamental_score_trends()
+    # myTimeSeries.get_performance_score_trends()
+    # myTimeSeries.get_overall_score_trends()
+    print(myTimeSeries.get_score_lists_per_isin('AN8068571086'))
+    print(myTimeSeries.get_score_value_one_five_twenty_delta_one_per_isin('AN8068571086'))

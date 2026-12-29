@@ -55,6 +55,7 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
     _str_ranking_watch_list_performance_score_column_name: str = dataclasses.field(repr=False, default='')
     _str_ranking_watch_list_overall_score_column_name: str = dataclasses.field(repr=False, default='')
 
+    # Table setup and compatibility migration
     def __init__(self, the_sql_connection: sqlite3.Connection,
                  the_sql_cursor: sqlite3.Cursor) -> None:
         super().__init__(the_sql_connection, the_sql_cursor)
@@ -160,6 +161,7 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
 
         self._ensure_score_eval_columns()
 
+    # Add evaluation fields for databases created before trend persistence.
     def _ensure_score_eval_columns(self) -> None:
         """Add evaluation columns when opening an older scores table."""
         self._my_sql_cursor.execute(
@@ -254,7 +256,7 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
             myScoresTimeSeriesDefinitions.TUPLE_SCORES_TIME_SERIES_OVERALL_SCORE_EVAL)
 
     def _init_source_columns(self) -> None:
-
+        """Resolve source score columns in the ranking database."""
         self._str_ranking_watch_list_quote_isin_column_name = (
             myRankingWatchListDefinitions.TUPLE_RANKING_WATCH_LIST_QUOTE_ISIN[self._index_tuple.DATA_CONTENT][0])
 
@@ -273,6 +275,7 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
         self._str_ranking_watch_list_overall_score_column_name = (
             myRankingWatchListDefinitions.TUPLE_RANKING_WATCH_LIST_OVERALL_SCORE[self._index_tuple.DATA_CONTENT][0])
 
+    # Write refreshed score histories
     def _update_score_values(
         self,
         str_ranking_data_base_file_name: str,
@@ -395,6 +398,7 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
             self._str_ranking_watch_list_overall_score_column_name,
         )
 
+    # Persist fitted trend results
     def update_analyst_score_evaluations(self, dict_evaluations: dict[str, dict]) -> None:
         """Store each analyst-score fit as JSON in its ISIN's evaluation column."""
         str_text = (
@@ -510,8 +514,9 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
                 )
                 raise
 
-    def get_score_lists_per_isin(self, str_isin: str) -> list[list]:
-        """Return all score arrays for a given ISIN, parsed from JSON strings."""
+    # Read score histories
+    def get_score_lists_per_isin(self, str_isin: str) -> dict[str, list]:
+        """Return score histories keyed by their column names for one ISIN."""
 
         str_quote_isin = self._str_scores_time_series_quote_isin_column_name
         str_analyst_array_col = self._str_scores_time_series_analyst_score_column_name
@@ -526,21 +531,33 @@ class MyTableSQLScoresTimeSeries(myTableSQL.MyTableSQL):
             f'FROM {self._str_sql_schema}.{self._str_table_name} WHERE {str_quote_isin} = ?'
         )
 
-        result: list[list] = []
+        list_score_columns = [
+            str_analyst_array_col,
+            str_derivate_array_col,
+            str_fundamentals_array_col,
+            str_performance_array_col,
+            str_overall_array_col,
+        ]
+        result: dict[str, list] = {str_column: [] for str_column in list_score_columns}
 
         if self._my_sql_connection and self._my_sql_cursor:
             try:
                 self._my_sql_cursor.execute(str_text, (str_isin,))
+
                 list_result = self._my_sql_cursor.fetchone()
 
                 if list_result is None:
-                    return []
+                    return result
 
-                for elem in list_result:
-                    if isinstance(elem, str):
-                        result.append(literal_eval(elem))
-                    else:
-                        result.append(elem)
+                for str_column, list_scores in zip(list_score_columns, list_result):
+                    try:
+                        if isinstance(list_scores, str):
+                            list_scores = literal_eval(list_scores)
+                        if not isinstance(list_scores, (list, tuple)):
+                            list_scores = []
+                    except (SyntaxError, ValueError):
+                        list_scores = []
+                    result[str_column] = list(list_scores)
 
             except sqlite3.OperationalError as err:
                 _logger.error(

@@ -58,6 +58,7 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
 
     _int_num_industries: int = dataclasses.field(repr=False, default=0)
 
+    # Database initialization and schema mapping
     def __init__(self, str_working_directory: Optional[str] = None,
                  str_data_base_filename: Optional[str] = None) -> None:
         super().__init__()
@@ -120,7 +121,7 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
         self._extract_industries_names_from_list_of_tuples()
 
     def _init_watch_list_column_indices(self) -> None:
-
+        """Resolve industry table column positions from their definitions."""
         self._int_industries_time_series_industries_name_column_index = self._list_column_names.index(
             myIndustriesTimeSeriesDefinitions.TUPLE_INDUSTRIES_TIME_SERIES_INDUSTRIES[
                 self._index_tuple.OPTION_NAME])
@@ -138,7 +139,7 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
                 self._index_tuple.OPTION_NAME])
 
     def _init_watch_list_column_names(self) -> None:
-
+        """Cache industry table column names using their resolved positions."""
         self._str_industries_time_series_industries_name_column_name = (
             self._list_column_names)[self._int_industries_time_series_industries_name_column_index]
 
@@ -152,22 +153,47 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
             self._list_column_names)[self._int_industries_time_series_twenty_day_change_percent_json_array_column_index]
 
     def _extract_industries_names_from_list_of_tuples(self) -> None:
-
+        """Build the industry-name list used when inserting new table rows."""
         self._list_industries = [text for text, number in self._list_industries_tuples if text != ""]
 
-    def get_entire_data_base_file_name(self) -> str:
+    # Database configuration
+    def set_working_directory(self, str_working_directory: str) -> None:
+        """Set the existing working directory used for the SQLite database."""
 
+        if not str_working_directory:
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: the working directory input is empty!"
+            )
+
+        if not isinstance(str_working_directory, str):
+            raise ValueError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory input {str_working_directory} must be a string!"
+            )
+
+        if not os.path.isdir(str_working_directory):
+            raise FileNotFoundError(
+                f"{self.set_working_directory.__name__}: "
+                f"the working directory {str_working_directory} does not exist!"
+            )
+
+        self._my_file.set_directory(str_working_directory)
+
+    # Table access
+    def get_entire_data_base_file_name(self) -> str:
+        """Return the full path of the industry database file."""
         return self._my_file.get_entire_file_name
 
     def get_table_column_names(self) -> list:
-
+        """Return the industry table's column names in table order."""
         return self._list_column_names
 
     def get_table_data(self) -> list:
-
+        """Return industry rows ordered by their current change percentage."""
         return self._my_table_sql_industries_time_series.get_table_all_data_ordered()
 
     def get_table_data_plus_headline(self) -> list:
+        """Return the table header, a totals row, and all industry rows."""
 
         headline = []
 
@@ -189,40 +215,20 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
 
         return data
 
+    # Aggregate values
     def get_average_change_percent_all_industries(self) -> float:
-
+        """Return the mean change percent across industries with a non-zero value."""
         self._float_average_change_percent_all_industries = self._my_table_sql_industries_time_series.get_global_average_change_percent()
 
         return self._float_average_change_percent_all_industries
 
     def get_sum_quotes_all_industries(self) -> int:
-
+        """Return the total quote count across all stored industries."""
         self._int_num_industries = self._my_table_sql_industries_time_series.get_global_sum_all_industries()
 
         return self._int_num_industries
 
-    def set_working_directory(self, str_working_directory: str) -> None:
-        """Set the working directory for the SQLite database file."""
-
-        if not str_working_directory:
-            raise ValueError(
-                f"{self.set_working_directory.__name__}: the working directory input is empty!"
-            )
-
-        if not isinstance(str_working_directory, str):
-            raise ValueError(
-                f"{self.set_working_directory.__name__}: "
-                f"the working directory input {str_working_directory} must be a string!"
-            )
-
-        if not os.path.isdir(str_working_directory):
-            raise FileNotFoundError(
-                f"{self.set_working_directory.__name__}: "
-                f"the working directory {str_working_directory} does not exist!"
-            )
-
-        self._my_file.set_directory(str_working_directory)
-
+    # Update inputs
     def set_list_industries_tuples(self, list_industries_tuples: list[tuple[str, int]]) -> None:
         """Set the list of industry tuples (name, quote_count), filtering out empty names."""
 
@@ -238,16 +244,17 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
         self._extract_industries_names_from_list_of_tuples()
 
     def set_list_industries_percent_changes_tuples(self, list_change_percent: list[tuple]) -> None:
-
+        """Set industry change-percent updates for the next database write."""
         self._list_change_percent_tuples = list_change_percent
 
+    # Persist updates
     def update_industries(self) -> None:
-
+        """Insert industries and update their current quote counts."""
         self._my_table_sql_industries_time_series.update_industries(self._list_industries)
 
         self._my_table_sql_industries_time_series.update_number_quotations(self._list_industries_tuples)
 
     def update_change_percent(self)  -> None:
-
+        """Persist current industry change percentages and their history."""
         self._my_table_sql_industries_time_series.update_change_percent(self._list_change_percent_tuples)
 

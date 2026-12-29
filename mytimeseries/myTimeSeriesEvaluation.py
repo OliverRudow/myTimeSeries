@@ -1,4 +1,4 @@
-"""Model fitting and classification for analyst-score time series."""
+"""Model fitting and classification for score time series."""
 
 import math
 from typing import Optional
@@ -37,7 +37,7 @@ def _solve_three_by_three(matrix: list[list[float]], vector: list[float]) -> lis
 
 
 def fit_score_series(list_scores: list) -> dict:
-    """Fit candidate trend shapes to one stored analyst-score history.
+    """Fit candidate trend shapes to one stored score history.
 
     The stored scores are newest-first; this function reverses them so index
     zero is the oldest observation and indices increase chronologically. It

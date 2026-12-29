@@ -4,7 +4,6 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import tomllib
 
-
 def _get_version() -> str:
     """Return the version from project or installed distribution metadata."""
     project_file = Path(__file__).resolve().parent.parent / "pyproject.toml"
@@ -16,7 +15,6 @@ def _get_version() -> str:
         return version("mytimeseries")
     except PackageNotFoundError:
         return "0+unknown"
-
 
 __version__: str = _get_version()
 __author__: str = "Oliver Rudow"
