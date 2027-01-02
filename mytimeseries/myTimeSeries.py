@@ -200,7 +200,7 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         and ``change_point`` (an optional zero-based chronological split or
         turning-point index). Histories shorter than the configured minimum
         are marked as insufficient. See
-        :func:`mytimeseries.myTimeSeriesEvaluation.fit_analyst_score_series` for
+        :func:`mytimeseries.myTimeSeriesEvaluation.fit_score_series` for
         the classification names and precise metric definitions.
 
         Each ISIN's result is stored as JSON in the ``analyst_score_eval``
@@ -224,6 +224,10 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
         """Return fitted overall-score trends and store them in ``overall_score_eval``."""
         return self._my_scores_time_series.get_overall_score_trends()
 
+    def get_industrie_score_trends(self, str_industrie: str) -> dict[str, dict]:
+        """Return fitted industrie-score trends and store them in ``industrie_score_eval``."""
+        return self._my_industries_time_series.get_industries_time_series_trends(str_industrie)
+
     def get_score_lists_per_isin(self, str_isin: str) -> dict[str, list]:
         """Return one ISIN's score histories keyed by score column, newest first."""
         return self._my_scores_time_series.get_score_lists_per_isin(str_isin)
@@ -239,17 +243,24 @@ class MyTimeSeries(mySQLDataBase.MySQLDataBase):
 
     def close_time_series(self) -> None:
         """Close all database connections and create a safety copy."""
-        self._my_industries_time_series.close_sql_data_base()
-        self._my_sectors_time_series.close_sql_data_base()
-        self._my_scores_time_series.close_sql_data_base()
+        self._my_industries_time_series.close_industries_time_series()
+        self._my_sectors_time_series.close_sectors_time_series()
+        self._my_scores_time_series.close_scores_time_series()
+        self._my_table_sql_update_manager.close_sql_data_base()
         self._my_file.make_copy_from_file()
+        self._my_file.close()
+
 
 if __name__ == "__main__":
     myTimeSeries =  MyTimeSeries(STR_WORKING_DIRECTORY, 'time_series_data_base.db')
-    # myTimeSeries.get_analyst_score_trends()
-    # myTimeSeries.get_derivate_score_trends()
-    # myTimeSeries.get_fundamental_score_trends()
-    # myTimeSeries.get_performance_score_trends()
-    # myTimeSeries.get_overall_score_trends()
+
+    # print(myTimeSeries.get_industrie_score_trends('Software - Infrastructure'))
+
+    myTimeSeries.get_analyst_score_trends()
+    myTimeSeries.get_derivate_score_trends()
+    myTimeSeries.get_fundamental_score_trends()
+    myTimeSeries.get_performance_score_trends()
+    myTimeSeries.get_overall_score_trends()
     print(myTimeSeries.get_score_lists_per_isin('AN8068571086'))
     print(myTimeSeries.get_score_value_one_five_twenty_delta_one_per_isin('AN8068571086'))
+    myTimeSeries.close_time_series()

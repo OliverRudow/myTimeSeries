@@ -10,8 +10,10 @@ from mytuple import myTuple
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
 from mytimeseries import myScoresTimeSeriesDefinitions
-from mytimeseries import myTableSQLScoresTimeSeries
-from mytimeseries.myTimeSeriesEvaluation import fit_score_series
+from mytimeseries import myTableSQLScoresTimeSeries, myTableSQLDifferentialRankingWatchList
+from mytimeseries.myTimeSeriesEvaluation import (
+    fit_score_series
+)
 from mysharesdefinition import myRankingWatchListDefinitions
 
 _logger: logging.Logger = logging.getLogger(__name__)
@@ -23,7 +25,6 @@ STR_RANKING_DATA_BASE_NAME: str = os.environ.get(
 )
 
 
-# Score-value extraction helpers
 def check_numeric_list(my_list: list) -> bool:
     """Return True if *my_list* is non-empty and every element is int or float."""
     return bool(my_list) and all(isinstance(x, (int, float)) for x in my_list)
@@ -101,6 +102,11 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
 
     _ranking_table_name: str = dataclasses.field(repr=False, default='')
 
+    #
+    _my_table_sql_differential_ranking_watch_list: myTableSQLDifferentialRankingWatchList.MyTableSQLDifferentialRankingWatchList = (
+        dataclasses.field(repr=False, default_factory=type(myTableSQLDifferentialRankingWatchList.MyTableSQLDifferentialRankingWatchList))
+    )
+
     # Database initialization and schema mapping
     def __init__(self, str_working_directory: Optional[str] = None,
                  str_data_base_filename: Optional[str] = None) -> None:
@@ -162,6 +168,10 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
         self._str_ranking_data_base_file_name = STR_RANKING_DATA_BASE_NAME
 
         self._ranking_table_name = myRankingWatchListDefinitions.STR_DATA_BASE_TABLE_NAME
+
+        self. _my_table_sql_differential_ranking_watch_list = myTableSQLDifferentialRankingWatchList.MyTableSQLDifferentialRankingWatchList(
+            self._my_sql_connection,
+            self._my_sql_cursor)
 
     def _init_watch_list_column_indices(self) -> None:
         """Resolve score table column positions from their definitions."""
@@ -285,6 +295,7 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
                     'slope': None,
                     'r_squared': None,
                     'change_point': None,
+                    'score': None,
                 }
 
         if str_results_file_name is not None:
@@ -306,16 +317,21 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
         :func:`mytimeseries.myTimeSeriesEvaluation.fit_score_series`.
         The result maps each ISIN to its
         ``classification``, overall ``slope``, selected-model ``r_squared``,
-        and optional ``change_point``; the meanings and index conventions of
-        those fields are documented by that function.
+        optional ``change_point``, and a ``score_value`` calculated from those
+        metrics. The meanings and index conventions of the fit fields are
+        documented by that function.
 
         Each ISIN's result is stored as JSON in the table's
-        ``analyst_score_eval`` column.
+        ``analyst_score_eval`` column and exported with its score value to
+        ``analyst_results.txt`` beside the database file.
         """
         dict_results = self._get_score_trends(
             self._my_table_sql_scores_time_series.get_analyst_score_series(),
         )
+
         self._my_table_sql_scores_time_series.update_analyst_score_evaluations(dict_results)
+        self._my_table_sql_differential_ranking_watch_list.update_differential_ranking_watch_list_analyst_score()
+
         return dict_results
 
     def get_derivate_score_trends(self) -> dict[str, dict]:
@@ -328,6 +344,8 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
             self._my_table_sql_scores_time_series.get_derivate_score_series(),
         )
         self._my_table_sql_scores_time_series.update_derivate_score_evaluations(dict_results)
+        self._my_table_sql_differential_ranking_watch_list.update_differential_ranking_watch_list_derivate_score()
+
         return dict_results
 
     def get_fundamental_score_trends(self) -> dict[str, dict]:
@@ -340,6 +358,8 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
             self._my_table_sql_scores_time_series.get_fundamental_score_series(),
         )
         self._my_table_sql_scores_time_series.update_fundamental_score_evaluations(dict_results)
+        self._my_table_sql_differential_ranking_watch_list.update_differential_ranking_watch_list_fundamentals_score()
+
         return dict_results
 
     def get_performance_score_trends(self) -> dict[str, dict]:
@@ -352,6 +372,8 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
             self._my_table_sql_scores_time_series.get_performance_score_series(),
         )
         self._my_table_sql_scores_time_series.update_performance_score_evaluations(dict_results)
+        self._my_table_sql_differential_ranking_watch_list.update_differential_ranking_watch_list_performance_score()
+
         return dict_results
 
     def get_overall_score_trends(self) -> dict[str, dict]:
@@ -364,6 +386,9 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
             self._my_table_sql_scores_time_series.get_overall_score_series(),
         )
         self._my_table_sql_scores_time_series.update_overall_score_evaluations(dict_results)
+        self._my_table_sql_differential_ranking_watch_list.update_differential_ranking_watch_list_overall_score()
+        self._my_table_sql_differential_ranking_watch_list.recalculate_differential_ranking_watch_list_overall_score()
+
         return dict_results
 
     # Condensed score summaries
@@ -406,5 +431,11 @@ class MyScoresTimeSeries(mySQLDataBase.MySQLDataBase):
                 get_score_value_one_five_twenty_delta_one(_overall))
 
         return result
+
+    def close_scores_time_series(self) -> None:
+
+        self._my_table_sql_scores_time_series.close_sql_data_base()
+        self._my_table_sql_differential_ranking_watch_list.close_sql_data_base()
+        self._my_file.close()
 
 

@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import sqlite3
+from ast import literal_eval
 
 from mydatabase import myTableSQL
 from mytimeseries import myIndustriesTimeSeriesDefinitions
@@ -275,3 +276,36 @@ class MyTableSQLIndustriesTimeSeries(myTableSQL.MyTableSQL):
                 raise
 
         return _result
+
+    def get_time_series_list_per_industrie(self, str_industrie: str) -> dict[str, list]:
+        """Return score histories keyed by their column names for one ISIN."""
+
+        str_industry_column_name = self._str_industries_time_series_industries_name_column_name
+        str_industrie_time_series = self._str_industries_time_series_twenty_day_change_percent_json_array_column_name
+
+        str_text = (
+            f'SELECT {str_industrie_time_series} '
+            f'FROM {self._str_sql_schema}.{self._str_table_name} WHERE {str_industry_column_name} = ?'
+        )
+
+        result: dict[str, list] = {str_industrie: []}
+
+        if self._my_sql_connection and self._my_sql_cursor:
+            try:
+                self._my_sql_cursor.execute(str_text, (str_industrie,))
+
+                list_result = self._my_sql_cursor.fetchone()
+
+                if list_result is None:
+                    return result
+
+                result[str_industrie] = list(literal_eval(list_result[0]))
+
+            except sqlite3.OperationalError as err:
+                _logger.error(
+                    "Operational error in %s: %s — SQL: %s",
+                    self.get_time_series_list_per_industrie.__name__, err, str_text
+                )
+                raise
+        return result
+

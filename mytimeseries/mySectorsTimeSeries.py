@@ -18,9 +18,6 @@ _logger: logging.Logger = logging.getLogger(__name__)
 class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
     """Orchestrates sector time-series data: file handling, SQL access, and updates."""
 
-    # Tuple Definition
-    _index_tuple: myTuple.MyTuple = dataclasses.field(repr=False, default_factory=type(myTuple.MyTuple))
-
     # FileBase
     _my_file: myFileBase.MyFileBase = dataclasses.field(repr=False, default_factory=type(myFileBase.MyFileBase))
 
@@ -257,4 +254,9 @@ class MySectorsTimeSeries(mySQLDataBase.MySQLDataBase):
     def update_change_percent(self)  -> None:
         """Persist current sector change percentages and their history."""
         self._my_table_sql_sectors_time_series.update_change_percent(self._list_change_percent_tuples)
+
+    def close_sectors_time_series(self) -> None:
+
+        self._my_table_sql_sectors_time_series.close_sql_data_base()
+        self._my_file.close()
 

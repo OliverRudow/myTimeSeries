@@ -8,7 +8,10 @@ from typing import Optional
 from mytuple import myTuple
 from mydatabase import mySQLDataBase
 from myfilebase import myFileBase
-from mytimeseries import myIndustriesTimeSeriesDefinitions
+from mytimeseries import myIndustriesTimeSeriesDefinitions, myScoresTimeSeriesDefinitions
+from myTimeSeriesEvaluation import (
+    fit_score_series
+)
 from mytimeseries import myTableSQLIndustriesTimeSeries
 
 _logger: logging.Logger = logging.getLogger(__name__)
@@ -17,9 +20,6 @@ _logger: logging.Logger = logging.getLogger(__name__)
 @dataclasses.dataclass(init=False)
 class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
     """Orchestrates industry time-series data: file handling, SQL access, and updates."""
-
-    # Tuple Definition
-    _index_tuple: myTuple.MyTuple = dataclasses.field(repr=False, default_factory=type(myTuple.MyTuple))
 
     # FileBase
     _my_file: myFileBase.MyFileBase = dataclasses.field(repr=False, default_factory=type(myFileBase.MyFileBase))
@@ -257,4 +257,49 @@ class MyIndustriesTimeSeries(mySQLDataBase.MySQLDataBase):
     def update_change_percent(self)  -> None:
         """Persist current industry change percentages and their history."""
         self._my_table_sql_industries_time_series.update_change_percent(self._list_change_percent_tuples)
+
+    def get_industries_time_series_trends(self, str_industrie: str) -> dict[str, dict]:
+        """Analyze fundamental-score histories and store each fit in SQLite.
+
+        Each ISIN's result is stored as JSON in the table's
+        ``fundamentals_score_eval`` column.
+        """
+        print(self._my_table_sql_industries_time_series.get_time_series_list_per_industrie(str_industrie))
+
+        dict_results = self._get_score_trends(self._my_table_sql_industries_time_series.get_time_series_list_per_industrie(str_industrie))
+
+        return dict_results
+
+    def _get_score_trends(self, dict_score_series: dict[str, list]) -> dict[str, dict]:
+        """Fit each ISIN's history, marking series below the configured length insufficient."""
+        result = {}
+        for str_industries, list_scores in dict_score_series.items():
+
+            print(str_industries)
+            print(list_scores)
+
+
+            if (
+                    isinstance(list_scores, (list, tuple))
+                    and len(list_scores) >= myScoresTimeSeriesDefinitions.INT_MIN_LENGTH_SCORE_DATA_SET
+            ):
+                print('pimmel')
+                result[str_industries] = fit_score_series(list_scores)
+
+            else:
+                result[str_industries] = {
+                    'classification': 'insufficient_data',
+                    'slope': None,
+                    'r_squared': None,
+                    'change_point': None,
+                    'score': None,
+                }
+
+        return result
+
+    def close_industries_time_series(self) -> None:
+
+        self._my_table_sql_industries_time_series.close_sql_data_base()
+        self._my_file.close()
+
 
